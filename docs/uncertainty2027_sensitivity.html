@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Uncertainty 2027 - Sensitivity</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-mml-chtml.min.js"></script>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 1200px; margin: 0 auto; padding: 20px; background: #f5f5f5; }
+        h1 { text-align: center; color: #333; }
+        .explainer, .questions, .widget-container, .readout { background: white; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        .explainer { padding: 20px 30px; line-height: 1.6; }
+        .explainer p { margin: 1em 0; }
+        .widget-container { padding: 20px; }
+        .controls { display: flex; gap: 18px 26px; margin-bottom: 15px; flex-wrap: wrap; align-items: center; }
+        .control-group { display: flex; align-items: center; gap: 8px; }
+        .control-group label { font-weight: 500; }
+        .control-group input[type="range"] { width: 170px; }
+        .val { min-width: 64px; font-variant-numeric: tabular-nums; }
+        button { font: inherit; padding: 4px 12px; border: 1px solid #bbb; border-radius: 4px; background: #fafafa; cursor: pointer; }
+        button:hover { background: #eee; }
+        .canvas-row { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; }
+        canvas { border: 1px solid #ddd; background: white; max-width: 100%; }
+        .readout { padding: 14px 24px; line-height: 1.7; font-variant-numeric: tabular-nums; }
+        .ok { color: #1a7f37; font-weight: 600; } .bad { color: #b42318; font-weight: 600; }
+        .statement { border-left: 4px solid #2a78d6; padding: 8px 14px; background: #f3f7fd; margin-top: 8px; }
+        .questions { padding: 20px 30px; line-height: 1.8; }
+        .questions p { margin: 0.8em 0; color: #555; }
+        .tag { display: inline-block; font-size: 12px; color: #fff; background: #842F46; border-radius: 3px; padding: 1px 6px; vertical-align: middle; }
+    </style>
+</head>
+<body>
+    <h1>Wairākei: One-at-a-Time Sensitivity <span class="tag">2027</span></h1>
+
+    <div class="explainer">
+        <p>
+            Which inputs control the 2042 forecast? A <strong>one-at-a-time</strong> (OAT) sensitivity test answers this by
+            changing one input up and down by the same fraction, holding everything else at its calibrated value, and recording
+            how much the forecast moves. Sorting the inputs by the size of that swing gives a <strong>tornado plot</strong>,
+            with the most influential input at the top.
+        </p>
+        <p>
+            Here the inputs are the three model parameters (\(a\), \(b\), \(c\)) and one scenario input, the future
+            extraction rate \(q\). The forecast quantity is reservoir pressure in 2042.
+        </p>
+    </div>
+
+    <div class="widget-container">
+        <div class="controls">
+            <div class="control-group">
+                <label for="fSlider">perturbation ±</label>
+                <input type="range" id="fSlider" min="5" max="50" step="5" value="10">
+                <span id="fVal" class="val">10%</span>
+            </div>
+            <div class="control-group">
+                <label for="qSlider">base future extraction:</label>
+                <input type="range" id="qSlider" min="100" max="1300" step="50" value="650">
+                <span id="qVal" class="val">650 kg/s</span>
+            </div>
+            <div class="control-group">
+                <label for="sel">show forecasts for:</label>
+                <select id="sel">
+                    <option value="0">a (extraction)</option>
+                    <option value="1" selected>b (recharge)</option>
+                    <option value="2">c (slow drainage)</option>
+                    <option value="3">future extraction q</option>
+                </select>
+            </div>
+        </div>
+        <div class="canvas-row">
+            <canvas id="tornado"></canvas>
+            <canvas id="curves"></canvas>
+        </div>
+    </div>
+
+    <div class="readout" id="readout"></div>
+
+    <div class="questions">
+        <p>1. Before you look, rank \(a\), \(b\), \(c\) and \(q\) by how much you expect each to move the 2042 pressure.</p>
+        <p>2. Compare your ranking with the tornado. Which input surprised you?</p>
+        <p>3. The bars for \(a\), \(c\) and \(q\) are exactly symmetric but the bar for \(b\) is not. Why? (Hint: look at which terms of the ODE are linear in each input.)</p>
+        <p>4. Why does \(c\) barely matter in 2042 even though it changes the history noticeably? When would \(c\) matter?</p>
+        <p>5. Increase the perturbation to 50%. Is a ±50% change in \(a\) consistent with the data? (Try it in the
+           <a href="uncertainty_lpm_models.html">LPM models</a> widget.) What does that tell you about where the ± range should come from?</p>
+    </div>
+
+    <script>
+        const TQ = [1953, 1954, 1955, 1956, 1957, 1958, 1959, 1960, 1961, 1962, 1963, 1964, 1965, 1966, 1967, 1968, 1969, 1970, 1971, 1972, 1973, 1974, 1975, 1976, 1977, 1978, 1979, 1980, 1981, 1982, 1983, 1984, 1985, 1986, 1987, 1988, 1989, 1990, 1991, 1992, 1993, 1994, 1995, 1996, 1997, 1998, 1999, 2000, 2001, 2002, 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012];
+        const QH = [0.0, 91.97, 142.23, 243.53, 369.64, 435.35, 386.3, 799.44, 1001.33, 853.13, 1279.4, 1680.92, 1734.78, 1651.72, 1611.03, 1473.87, 1342.67, 1486.49, 1445.96, 1440.69, 1372.32, 1305.38, 1256.35, 1246.42, 1221.76, 1465.79, 1371.32, 1293.33, 1301.34, 1291.3, 1324.96, 1285.62, 1290.42, 1186.84, 1183.36, 1199.62, 1166.92, 1133.06, 1196.53, 1082.51, 1123.7, 1129.39, 1126.01, 1123.67, 1087.26, 1117.1, 1061.9, 1001.17, 890.8, 919.24, 989.27, 1016.84, 964.24, 874.81, 935.57, 950.1, 927.41, 792.13, 708.62, 653.81];
+        const PH = [56.26, 55.69, 55.5, 54.73, 52.76, 52.15, 51.48, 47.71, 46.87, 45.55, 41.84, 38.51, 36.28, 35.1, 34.16, 34.42, 33.56, 33.03, 32.5, 32.0, 31.7, 31.64, 31.73, 31.69, 31.83, 31.02, 30.7, 30.84, 30.32, 30.56, 30.26, 30.29, 30.1, 30.49, 30.73, 30.4, 31.07, 30.5, 30.16, 30.17, 29.93, 29.95, 29.87, 29.93, 30.05, 30.05, 30.91, 31.53, 32.14, 32.34, 32.46, 31.95, 32.3, 33.13, 33.12, 33.15, 33.08, 33.77, 33.78, 33.17];
+        // ===== Wairakei LPM core (shared by the uncertainty2027_* widgets) =====
+        // dP/dt = -a q - b (P - P0) - c dq/dt, improved Euler, dt = 0.05 yr.
+        // Mirrors wairakei_lpm.py in the ENCN404 2027 uncertainty lab.
+        const P0 = PH[0], Q_NOW = 650, T_FORECAST = 2042, P_LIMIT = 30, DT = 0.05;
+        const BEST = [1.4152e-3, 6.0479e-2, 8.3092e-3];   // calibrated to 1953-2012 (lab solution)
+
+        function gradient(t, y) {
+            const n = y.length, d = new Array(n);
+            d[0] = (y[1] - y[0]) / (t[1] - t[0]);
+            d[n - 1] = (y[n - 1] - y[n - 2]) / (t[n - 1] - t[n - 2]);
+            for (let i = 1; i < n - 1; i++) d[i] = (y[i + 1] - y[i - 1]) / (t[i + 1] - t[i - 1]);
+            return d;
+        }
+        function interp(x, xs, ys) {
+            if (x <= xs[0]) return ys[0];
+            const n = xs.length;
+            if (x >= xs[n - 1]) return ys[n - 1];
+            let lo = 0, hi = n - 1;
+            while (hi - lo > 1) { const m = (lo + hi) >> 1; if (xs[m] <= x) lo = m; else hi = m; }
+            return ys[lo] + (x - xs[lo]) / (xs[hi] - xs[lo]) * (ys[hi] - ys[lo]);
+        }
+        // extraction history (to 2012) plus optional constant future rate after a 1-yr ramp
+        function extraction(qf) {
+            let tq = TQ.slice(), q = QH.slice(), td = TQ.slice(), dq = gradient(TQ, QH);
+            if (qf !== null && qf !== undefined) {
+                const t1 = TQ[TQ.length - 1], eps = 1e-6, slope = qf - QH[QH.length - 1];
+                tq.push(t1 + 1, 1e4); q.push(qf, qf);
+                td.push(t1 + eps, t1 + 1, t1 + 1 + eps, 1e4); dq.push(slope, slope, 0, 0);
+            }
+            return { tq, q, td, dq };
+        }
+        // returns {t, P} with P absolute pressure [bar]
+        function solveLPM(pars, tEnd, qf, opts) {
+            const [a, b, c] = pars;
+            const ex = extraction(qf);
+            const t0 = TQ[0], n = Math.ceil((tEnd - t0) / DT - 1e-9);
+            const t = new Array(n + 1), P = new Array(n + 1);
+            const f = (ti, Pi) => -a * interp(ti, ex.tq, ex.q) - b * Pi - c * interp(ti, ex.td, ex.dq);
+            t[0] = t0; let y = 0; P[0] = P0;
+            for (let k = 0; k < n; k++) {
+                const tk = t0 + k * DT, f0 = f(tk, y);
+                y = y + DT * (f0 + f(tk + DT, y + DT * f0)) / 2;
+                t[k + 1] = t0 + (k + 1) * DT; P[k + 1] = y + P0;
+            }
+            return { t, P };
+        }
+        function pressureAt(pars, year, qf) { const s = solveLPM(pars, year, qf); return interp(year, s.t, s.P); }
+        function rmsMisfit(pars, tMax) {
+            const s = solveLPM(pars, tMax, null); let ss = 0, n = 0;
+            for (let i = 0; i < TQ.length; i++) if (TQ[i] <= tMax) { const r = interp(TQ[i], s.t, s.P) - PH[i]; ss += r * r; n++; }
+            return Math.sqrt(ss / n);
+        }
+        // For fixed b the model is LINEAR in a and c, so least squares for (a, c) is exact:
+        // P = P0 + a*Ua(t) + c*Uc(t), with Ua from pars (1,b,0) and Uc from (0,b,1).
+        function calibrateFixB(b, tMax) {
+            const ua = solveLPM([1, b, 0], tMax, null), uc = solveLPM([0, b, 1], tMax, null);
+            let saa = 0, sac = 0, scc = 0, sar = 0, scr = 0;
+            for (let i = 0; i < TQ.length; i++) {
+                if (TQ[i] > tMax) continue;
+                const A = interp(TQ[i], ua.t, ua.P) - P0, Cc = interp(TQ[i], uc.t, uc.P) - P0, r = PH[i] - P0;
+                saa += A * A; sac += A * Cc; scc += Cc * Cc; sar += A * r; scr += Cc * r;
+            }
+            const det = saa * scc - sac * sac;
+            return [(sar * scc - scr * sac) / det, b, (saa * scr - sac * sar) / det];
+        }
+        // Full calibration: golden-section search on b, with (a, c) solved exactly at each b.
+        function calibrate(tMax) {
+            const g = (Math.sqrt(5) - 1) / 2, obj = lb => rmsMisfit(calibrateFixB(Math.exp(lb), tMax), tMax);
+            let lo = Math.log(0.005), hi = Math.log(1.0);
+            let x1 = hi - g * (hi - lo), x2 = lo + g * (hi - lo), f1 = obj(x1), f2 = obj(x2);
+            for (let k = 0; k < 40; k++) {
+                if (f1 < f2) { hi = x2; x2 = x1; f2 = f1; x1 = hi - g * (hi - lo); f1 = obj(x1); }
+                else { lo = x1; x1 = x2; f1 = f2; x2 = lo + g * (hi - lo); f2 = obj(x2); }
+            }
+            return calibrateFixB(Math.exp((lo + hi) / 2), tMax);
+        }
+        // ===== minimal canvas plotting helpers =====
+        const COL = { ink: '#222222', grey: '#8a8a8a', c1: '#2a78d6', c2: '#eb6834', c3: '#1baf7a', c4: '#eda100', band: 'rgba(42,120,214,0.16)' };
+        function makePlot(id, cssW, cssH, xr, yr, xlab, ylab) {
+            const cv = document.getElementById(id), ctx = cv.getContext('2d'), dpr = window.devicePixelRatio || 1;
+            cv.width = cssW * dpr; cv.height = cssH * dpr; cv.style.width = cssW + 'px'; cv.style.maxWidth = '100%'; cv.style.height = 'auto';
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            const mg = { l: 62, r: 20, t: 18, b: 50 }, W = cssW - mg.l - mg.r, H = cssH - mg.t - mg.b;
+            const P = { cv, ctx, mg, W, H, xr, yr, cssW, cssH,
+                x: v => mg.l + (v - xr[0]) / (xr[1] - xr[0]) * W,
+                y: v => mg.t + (yr[1] - v) / (yr[1] - yr[0]) * H };
+            P.clear = () => { ctx.clearRect(0, 0, cssW, cssH); };
+            P.clip = () => { ctx.save(); ctx.beginPath(); ctx.rect(mg.l, mg.t, W, H); ctx.clip(); };
+            P.unclip = () => ctx.restore();
+            P.axes = (xstep, ystep) => {
+                ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.strokeRect(mg.l, mg.t, W, H);
+                ctx.fillStyle = '#000'; ctx.font = '13px Segoe UI'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+                for (let v = Math.ceil(xr[0] / xstep) * xstep; v <= xr[1] + 1e-9; v += xstep) {
+                    ctx.beginPath(); ctx.moveTo(P.x(v), mg.t + H); ctx.lineTo(P.x(v), mg.t + H + 5); ctx.stroke();
+                    ctx.fillText(+v.toFixed(2), P.x(v), mg.t + H + 8);
+                }
+                ctx.font = '14px Segoe UI'; ctx.fillText(xlab, mg.l + W / 2, mg.t + H + 28);
+                ctx.font = '13px Segoe UI'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+                for (let v = Math.ceil(yr[0] / ystep) * ystep; v <= yr[1] + 1e-9; v += ystep) {
+                    ctx.beginPath(); ctx.moveTo(mg.l - 5, P.y(v)); ctx.lineTo(mg.l, P.y(v)); ctx.stroke();
+                    ctx.fillText(+v.toFixed(2), mg.l - 8, P.y(v));
+                }
+                ctx.save(); ctx.translate(16, mg.t + H / 2); ctx.rotate(-Math.PI / 2); ctx.font = '14px Segoe UI';
+                ctx.textAlign = 'center'; ctx.fillText(ylab, 0, 0); ctx.restore();
+            };
+            P.line = (xs, ys, col, lw, dash) => {
+                ctx.strokeStyle = col; ctx.lineWidth = lw || 2; ctx.setLineDash(dash || []); ctx.beginPath();
+                let started = false;
+                for (let i = 0; i < xs.length; i++) { const X = P.x(xs[i]), Y = P.y(ys[i]); if (!started) { ctx.moveTo(X, Y); started = true; } else ctx.lineTo(X, Y); }
+                ctx.stroke(); ctx.setLineDash([]);
+            };
+            P.band = (xs, lo, hi, col) => {
+                ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(P.x(xs[0]), P.y(lo[0]));
+                for (let i = 1; i < xs.length; i++) ctx.lineTo(P.x(xs[i]), P.y(lo[i]));
+                for (let i = xs.length - 1; i >= 0; i--) ctx.lineTo(P.x(xs[i]), P.y(hi[i]));
+                ctx.closePath(); ctx.fill();
+            };
+            P.hline = (v, col, dash) => P.line([xr[0], xr[1]], [v, v], col, 1, dash || [4, 4]);
+            P.data = (tMax, alpha) => {
+                ctx.globalAlpha = alpha || 1;
+                for (let i = 0; i < TQ.length; i++) {
+                    if (TQ[i] > tMax) continue;
+                    const X = P.x(TQ[i]);
+                    ctx.strokeStyle = COL.grey; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(X, P.y(PH[i] - 2)); ctx.lineTo(X, P.y(PH[i] + 2)); ctx.stroke();
+                    ctx.fillStyle = COL.ink; ctx.beginPath(); ctx.arc(X, P.y(PH[i]), 3.5, 0, 2 * Math.PI); ctx.fill();
+                }
+                ctx.globalAlpha = 1;
+            };
+            P.text = (s, x, y, col, align, size) => {
+                ctx.fillStyle = col || COL.ink; ctx.font = (size || 13) + 'px Segoe UI'; ctx.textAlign = align || 'left'; ctx.textBaseline = 'middle';
+                ctx.fillText(s, x, y);
+            };
+            P.legend = (items, x, y) => {   // items: [col, label, kind]
+                const h = 20, w = 10 + Math.max(...items.map(it => { ctx.font = '13px Segoe UI'; return ctx.measureText(it[1]).width; })) + 40;
+                ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.strokeStyle = '#ccc'; ctx.lineWidth = 1;
+                ctx.fillRect(x, y, w, items.length * h + 8); ctx.strokeRect(x, y, w, items.length * h + 8);
+                items.forEach((it, i) => {
+                    const yy = y + 14 + i * h;
+                    if (it[2] === 'dot') { ctx.fillStyle = it[0]; ctx.beginPath(); ctx.arc(x + 18, yy, 4, 0, 2 * Math.PI); ctx.fill(); }
+                    else if (it[2] === 'box') { ctx.fillStyle = it[0]; ctx.fillRect(x + 8, yy - 6, 20, 12); }
+                    else { ctx.strokeStyle = it[0]; ctx.lineWidth = 2.5; ctx.setLineDash(it[2] === 'dash' ? [5, 4] : []); ctx.beginPath(); ctx.moveTo(x + 8, yy); ctx.lineTo(x + 28, yy); ctx.stroke(); ctx.setLineDash([]); }
+                    P.text(it[1], x + 36, yy, COL.ink);
+                });
+            };
+            return P;
+        }
+        function fmt(x, n) { return x.toFixed(n === undefined ? 1 : n); }
+        const NAMES = ['a (extraction)', 'b (recharge)', 'c (slow drainage)', 'future extraction q'];
+        const T = makePlot('tornado', 520, 330, [-6, 6], [0, 4.3], 'change in 2042 pressure [bar]', '');
+        const Cv = makePlot('curves', 520, 330, [2000, 2045], [25, 55], 'year', 'reservoir pressure [bar]');
+
+        function runs(f, qb) {
+            const out = [];
+            for (let i = 0; i < 4; i++) {
+                let lo, hi;
+                if (i < 3) {
+                    const pl = BEST.slice(), ph = BEST.slice(); pl[i] *= 1 - f; ph[i] *= 1 + f;
+                    lo = solveLPM(pl, T_FORECAST, qb); hi = solveLPM(ph, T_FORECAST, qb);
+                } else {
+                    lo = solveLPM(BEST, T_FORECAST, qb * (1 - f)); hi = solveLPM(BEST, T_FORECAST, qb * (1 + f));
+                }
+                out.push({ name: NAMES[i], lo, hi });
+            }
+            return out;
+        }
+        function draw() {
+            const f = +document.getElementById('fSlider').value / 100, qb = +document.getElementById('qSlider').value;
+            document.getElementById('fVal').textContent = Math.round(f * 100) + '%';
+            document.getElementById('qVal').textContent = qb + ' kg/s';
+            const base = solveLPM(BEST, T_FORECAST, qb), pb = base.P[base.P.length - 1];
+            const R = runs(f, qb);
+            R.forEach(r => { r.dlo = r.lo.P[r.lo.P.length - 1] - pb; r.dhi = r.hi.P[r.hi.P.length - 1] - pb; r.w = Math.abs(r.dhi - r.dlo); });
+            const order = R.slice().sort((x, y) => x.w - y.w);   // smallest at bottom
+            const xmax = Math.max(2, ...R.map(r => Math.max(Math.abs(r.dlo), Math.abs(r.dhi)))) * 1.15;
+
+            // tornado
+            T.xr[0] = -xmax; T.xr[1] = xmax; T.clear();
+            const ctx = T.ctx, bh = T.H / 4.3 * 0.55;
+            order.forEach((r, j) => {
+                const yc = T.y(j + 0.5);
+                ctx.fillStyle = COL.c1; ctx.fillRect(Math.min(T.x(0), T.x(r.dlo)), yc - bh / 2, Math.abs(T.x(r.dlo) - T.x(0)), bh);
+                ctx.fillStyle = COL.c2; ctx.fillRect(Math.min(T.x(0), T.x(r.dhi)), yc - bh / 2, Math.abs(T.x(r.dhi) - T.x(0)), bh);
+                T.text(r.name, T.mg.l + 6, yc - bh / 2 - 9, COL.ink, 'left', 12);
+            });
+            ctx.strokeStyle = '#000'; ctx.beginPath(); ctx.moveTo(T.x(0), T.mg.t); ctx.lineTo(T.x(0), T.mg.t + T.H); ctx.stroke();
+            ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.strokeRect(T.mg.l, T.mg.t, T.W, T.H);
+            ctx.fillStyle = '#000'; ctx.font = '13px Segoe UI'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+            const step = xmax > 8 ? 4 : (xmax > 4 ? 2 : 1);
+            for (let v = -Math.floor(xmax / step) * step; v <= xmax; v += step) ctx.fillText(v, T.x(v), T.mg.t + T.H + 6);
+            ctx.font = '14px Segoe UI'; ctx.fillText('change in 2042 pressure [bar], base = ' + fmt(pb) + ' bar', T.mg.l + T.W / 2, T.mg.t + T.H + 26);
+            T.legend([[COL.c1, '-' + Math.round(f * 100) + '%', 'box'], [COL.c2, '+' + Math.round(f * 100) + '%', 'box']], T.mg.l + T.W - 92, T.mg.t + T.H - 56);
+
+            // curves for the selected input
+            const s = R[+document.getElementById('sel').value];
+            Cv.clear(); Cv.clip(); Cv.hline(P_LIMIT, COL.grey); Cv.data(2012);
+            Cv.line(s.lo.t, s.lo.P, COL.c1, 2); Cv.line(s.hi.t, s.hi.P, COL.c2, 2); Cv.line(base.t, base.P, COL.ink, 1.5);
+            Cv.unclip(); Cv.axes(10, 5);
+            Cv.legend([[COL.ink, 'calibrated (base)'], [COL.c1, s.name + ' -' + Math.round(f * 100) + '%'], [COL.c2, s.name + ' +' + Math.round(f * 100) + '%']], Cv.mg.l + 8, Cv.mg.t + 8);
+
+            let html = '<strong>Swings in 2042 pressure (bar), largest first:</strong><br>';
+            order.slice().reverse().forEach(r => {
+                html += r.name + ': ' + (r.dlo >= 0 ? '+' : '') + fmt(r.dlo, 2) + ' / ' + (r.dhi >= 0 ? '+' : '') + fmt(r.dhi, 2) +
+                    ' &nbsp;(sum ' + fmt(r.dlo + r.dhi, 3) + ')<br>';
+            });
+            document.getElementById('readout').innerHTML = html;
+        }
+        ['fSlider', 'qSlider'].forEach(id => document.getElementById(id).addEventListener('input', draw));
+        document.getElementById('sel').addEventListener('change', draw);
+        draw();
+    </script>
+</body>
+</html>

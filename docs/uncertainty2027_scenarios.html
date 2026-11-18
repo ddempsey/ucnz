@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Uncertainty 2027 - Scenarios</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-mml-chtml.min.js"></script>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 1200px; margin: 0 auto; padding: 20px; background: #f5f5f5; }
+        h1 { text-align: center; color: #333; }
+        .explainer, .questions, .widget-container, .readout { background: white; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        .explainer { padding: 20px 30px; line-height: 1.6; }
+        .explainer p { margin: 1em 0; }
+        .widget-container { padding: 20px; }
+        .controls { display: flex; gap: 18px 26px; margin-bottom: 15px; flex-wrap: wrap; align-items: center; }
+        .control-group { display: flex; align-items: center; gap: 8px; }
+        .control-group label { font-weight: 500; }
+        .control-group input[type="range"] { width: 170px; }
+        .val { min-width: 64px; font-variant-numeric: tabular-nums; }
+        button { font: inherit; padding: 4px 12px; border: 1px solid #bbb; border-radius: 4px; background: #fafafa; cursor: pointer; }
+        button:hover { background: #eee; }
+        .canvas-row { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; }
+        canvas { border: 1px solid #ddd; background: white; max-width: 100%; }
+        .readout { padding: 14px 24px; line-height: 1.7; font-variant-numeric: tabular-nums; }
+        .ok { color: #1a7f37; font-weight: 600; } .bad { color: #b42318; font-weight: 600; }
+        .statement { border-left: 4px solid #2a78d6; padding: 8px 14px; background: #f3f7fd; margin-top: 8px; }
+        .questions { padding: 20px 30px; line-height: 1.8; }
+        .questions p { margin: 0.8em 0; color: #555; }
+        .tag { display: inline-block; font-size: 12px; color: #fff; background: #842F46; border-radius: 3px; padding: 1px 6px; vertical-align: middle; }
+    </style>
+</head>
+<body>
+    <h1>Wairākei: What-If Scenarios <span class="tag">2027</span></h1>
+
+    <div class="explainer">
+        <p>
+            The lumped parameter model below has been calibrated to the Wairākei pressure record (1953&ndash;2012):
+            \( \frac{dP}{dt} = -aq - b(P-P_0) - c\frac{dq}{dt} \), with \(a\) = 1.42e-3, \(b\) = 6.05e-2 and \(c\) = 8.31e-3
+            (bar, years, kg/s).
+        </p>
+        <p>
+            A <strong>scenario</strong> is a statement about the future that you choose, not something the model tells you.
+            Here the scenario is the net extraction rate after 2012. It ramps from the 2012 rate (about 650 kg/s)
+            to your chosen rate over one year and then stays constant to 2042.
+        </p>
+        <p>
+            Suppose the regional council has set a (hypothetical) consent condition: reservoir pressure must stay above 30 bar
+            to protect the remaining surface features.
+        </p>
+    </div>
+
+    <div class="widget-container">
+        <div class="controls">
+            <div class="control-group">
+                <label for="qSlider">future extraction \(q\):</label>
+                <input type="range" id="qSlider" min="0" max="1500" step="10" value="650">
+                <span id="qVal" class="val">650 kg/s</span>
+            </div>
+            <div class="control-group">
+                <button data-q="0">stop</button>
+                <button data-q="325">half</button>
+                <button data-q="650">same</button>
+                <button data-q="1300">double</button>
+            </div>
+            <div class="control-group">
+                <label><input type="checkbox" id="ssCheck"> show steady state \(P_0 - aq/b\)</label>
+            </div>
+            <div class="control-group">
+                <label><input type="checkbox" id="allCheck" checked> show the four lecture scenarios</label>
+            </div>
+        </div>
+        <div class="canvas-row"><canvas id="canvas"></canvas></div>
+    </div>
+
+    <div class="readout" id="readout"></div>
+
+    <div class="questions">
+        <p>1. Before you touch the slider, sketch what you expect the pressure to do to 2042 under the four lecture scenarios.</p>
+        <p>2. Why does the pressure jump in the first year after the rate changes? (Which term in the ODE is responsible?)</p>
+        <p>3. Tick "show steady state". How close is the 2042 pressure to the steady state, and how could you have predicted that from \(b\)?</p>
+        <p>4. What is the largest constant extraction rate that keeps the pressure above 30 bar until 2042? Is that the rate you would recommend? Why or why not?</p>
+        <p>5. Which scenarios are "what-if" questions and which are forecasts? Who decides which scenario happens?</p>
+    </div>
+
+    <script>
+        const TQ = [1953, 1954, 1955, 1956, 1957, 1958, 1959, 1960, 1961, 1962, 1963, 1964, 1965, 1966, 1967, 1968, 1969, 1970, 1971, 1972, 1973, 1974, 1975, 1976, 1977, 1978, 1979, 1980, 1981, 1982, 1983, 1984, 1985, 1986, 1987, 1988, 1989, 1990, 1991, 1992, 1993, 1994, 1995, 1996, 1997, 1998, 1999, 2000, 2001, 2002, 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012];
+        const QH = [0.0, 91.97, 142.23, 243.53, 369.64, 435.35, 386.3, 799.44, 1001.33, 853.13, 1279.4, 1680.92, 1734.78, 1651.72, 1611.03, 1473.87, 1342.67, 1486.49, 1445.96, 1440.69, 1372.32, 1305.38, 1256.35, 1246.42, 1221.76, 1465.79, 1371.32, 1293.33, 1301.34, 1291.3, 1324.96, 1285.62, 1290.42, 1186.84, 1183.36, 1199.62, 1166.92, 1133.06, 1196.53, 1082.51, 1123.7, 1129.39, 1126.01, 1123.67, 1087.26, 1117.1, 1061.9, 1001.17, 890.8, 919.24, 989.27, 1016.84, 964.24, 874.81, 935.57, 950.1, 927.41, 792.13, 708.62, 653.81];
+        const PH = [56.26, 55.69, 55.5, 54.73, 52.76, 52.15, 51.48, 47.71, 46.87, 45.55, 41.84, 38.51, 36.28, 35.1, 34.16, 34.42, 33.56, 33.03, 32.5, 32.0, 31.7, 31.64, 31.73, 31.69, 31.83, 31.02, 30.7, 30.84, 30.32, 30.56, 30.26, 30.29, 30.1, 30.49, 30.73, 30.4, 31.07, 30.5, 30.16, 30.17, 29.93, 29.95, 29.87, 29.93, 30.05, 30.05, 30.91, 31.53, 32.14, 32.34, 32.46, 31.95, 32.3, 33.13, 33.12, 33.15, 33.08, 33.77, 33.78, 33.17];
+        // ===== Wairakei LPM core (shared by the uncertainty2027_* widgets) =====
+        // dP/dt = -a q - b (P - P0) - c dq/dt, improved Euler, dt = 0.05 yr.
+        // Mirrors wairakei_lpm.py in the ENCN404 2027 uncertainty lab.
+        const P0 = PH[0], Q_NOW = 650, T_FORECAST = 2042, P_LIMIT = 30, DT = 0.05;
+        const BEST = [1.4152e-3, 6.0479e-2, 8.3092e-3];   // calibrated to 1953-2012 (lab solution)
+
+        function gradient(t, y) {
+            const n = y.length, d = new Array(n);
+            d[0] = (y[1] - y[0]) / (t[1] - t[0]);
+            d[n - 1] = (y[n - 1] - y[n - 2]) / (t[n - 1] - t[n - 2]);
+            for (let i = 1; i < n - 1; i++) d[i] = (y[i + 1] - y[i - 1]) / (t[i + 1] - t[i - 1]);
+            return d;
+        }
+        function interp(x, xs, ys) {
+            if (x <= xs[0]) return ys[0];
+            const n = xs.length;
+            if (x >= xs[n - 1]) return ys[n - 1];
+            let lo = 0, hi = n - 1;
+            while (hi - lo > 1) { const m = (lo + hi) >> 1; if (xs[m] <= x) lo = m; else hi = m; }
+            return ys[lo] + (x - xs[lo]) / (xs[hi] - xs[lo]) * (ys[hi] - ys[lo]);
+        }
+        // extraction history (to 2012) plus optional constant future rate after a 1-yr ramp
+        function extraction(qf) {
+            let tq = TQ.slice(), q = QH.slice(), td = TQ.slice(), dq = gradient(TQ, QH);
+            if (qf !== null && qf !== undefined) {
+                const t1 = TQ[TQ.length - 1], eps = 1e-6, slope = qf - QH[QH.length - 1];
+                tq.push(t1 + 1, 1e4); q.push(qf, qf);
+                td.push(t1 + eps, t1 + 1, t1 + 1 + eps, 1e4); dq.push(slope, slope, 0, 0);
+            }
+            return { tq, q, td, dq };
+        }
+        // returns {t, P} with P absolute pressure [bar]
+        function solveLPM(pars, tEnd, qf, opts) {
+            const [a, b, c] = pars;
+            const ex = extraction(qf);
+            const t0 = TQ[0], n = Math.ceil((tEnd - t0) / DT - 1e-9);
+            const t = new Array(n + 1), P = new Array(n + 1);
+            const f = (ti, Pi) => -a * interp(ti, ex.tq, ex.q) - b * Pi - c * interp(ti, ex.td, ex.dq);
+            t[0] = t0; let y = 0; P[0] = P0;
+            for (let k = 0; k < n; k++) {
+                const tk = t0 + k * DT, f0 = f(tk, y);
+                y = y + DT * (f0 + f(tk + DT, y + DT * f0)) / 2;
+                t[k + 1] = t0 + (k + 1) * DT; P[k + 1] = y + P0;
+            }
+            return { t, P };
+        }
+        function pressureAt(pars, year, qf) { const s = solveLPM(pars, year, qf); return interp(year, s.t, s.P); }
+        function rmsMisfit(pars, tMax) {
+            const s = solveLPM(pars, tMax, null); let ss = 0, n = 0;
+            for (let i = 0; i < TQ.length; i++) if (TQ[i] <= tMax) { const r = interp(TQ[i], s.t, s.P) - PH[i]; ss += r * r; n++; }
+            return Math.sqrt(ss / n);
+        }
+        // For fixed b the model is LINEAR in a and c, so least squares for (a, c) is exact:
+        // P = P0 + a*Ua(t) + c*Uc(t), with Ua from pars (1,b,0) and Uc from (0,b,1).
+        function calibrateFixB(b, tMax) {
+            const ua = solveLPM([1, b, 0], tMax, null), uc = solveLPM([0, b, 1], tMax, null);
+            let saa = 0, sac = 0, scc = 0, sar = 0, scr = 0;
+            for (let i = 0; i < TQ.length; i++) {
+                if (TQ[i] > tMax) continue;
+                const A = interp(TQ[i], ua.t, ua.P) - P0, Cc = interp(TQ[i], uc.t, uc.P) - P0, r = PH[i] - P0;
+                saa += A * A; sac += A * Cc; scc += Cc * Cc; sar += A * r; scr += Cc * r;
+            }
+            const det = saa * scc - sac * sac;
+            return [(sar * scc - scr * sac) / det, b, (saa * scr - sac * sar) / det];
+        }
+        // Full calibration: golden-section search on b, with (a, c) solved exactly at each b.
+        function calibrate(tMax) {
+            const g = (Math.sqrt(5) - 1) / 2, obj = lb => rmsMisfit(calibrateFixB(Math.exp(lb), tMax), tMax);
+            let lo = Math.log(0.005), hi = Math.log(1.0);
+            let x1 = hi - g * (hi - lo), x2 = lo + g * (hi - lo), f1 = obj(x1), f2 = obj(x2);
+            for (let k = 0; k < 40; k++) {
+                if (f1 < f2) { hi = x2; x2 = x1; f2 = f1; x1 = hi - g * (hi - lo); f1 = obj(x1); }
+                else { lo = x1; x1 = x2; f1 = f2; x2 = lo + g * (hi - lo); f2 = obj(x2); }
+            }
+            return calibrateFixB(Math.exp((lo + hi) / 2), tMax);
+        }
+        // ===== minimal canvas plotting helpers =====
+        const COL = { ink: '#222222', grey: '#8a8a8a', c1: '#2a78d6', c2: '#eb6834', c3: '#1baf7a', c4: '#eda100', band: 'rgba(42,120,214,0.16)' };
+        function makePlot(id, cssW, cssH, xr, yr, xlab, ylab) {
+            const cv = document.getElementById(id), ctx = cv.getContext('2d'), dpr = window.devicePixelRatio || 1;
+            cv.width = cssW * dpr; cv.height = cssH * dpr; cv.style.width = cssW + 'px'; cv.style.maxWidth = '100%'; cv.style.height = 'auto';
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            const mg = { l: 62, r: 20, t: 18, b: 50 }, W = cssW - mg.l - mg.r, H = cssH - mg.t - mg.b;
+            const P = { cv, ctx, mg, W, H, xr, yr, cssW, cssH,
+                x: v => mg.l + (v - xr[0]) / (xr[1] - xr[0]) * W,
+                y: v => mg.t + (yr[1] - v) / (yr[1] - yr[0]) * H };
+            P.clear = () => { ctx.clearRect(0, 0, cssW, cssH); };
+            P.clip = () => { ctx.save(); ctx.beginPath(); ctx.rect(mg.l, mg.t, W, H); ctx.clip(); };
+            P.unclip = () => ctx.restore();
+            P.axes = (xstep, ystep) => {
+                ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.strokeRect(mg.l, mg.t, W, H);
+                ctx.fillStyle = '#000'; ctx.font = '13px Segoe UI'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+                for (let v = Math.ceil(xr[0] / xstep) * xstep; v <= xr[1] + 1e-9; v += xstep) {
+                    ctx.beginPath(); ctx.moveTo(P.x(v), mg.t + H); ctx.lineTo(P.x(v), mg.t + H + 5); ctx.stroke();
+                    ctx.fillText(+v.toFixed(2), P.x(v), mg.t + H + 8);
+                }
+                ctx.font = '14px Segoe UI'; ctx.fillText(xlab, mg.l + W / 2, mg.t + H + 28);
+                ctx.font = '13px Segoe UI'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+                for (let v = Math.ceil(yr[0] / ystep) * ystep; v <= yr[1] + 1e-9; v += ystep) {
+                    ctx.beginPath(); ctx.moveTo(mg.l - 5, P.y(v)); ctx.lineTo(mg.l, P.y(v)); ctx.stroke();
+                    ctx.fillText(+v.toFixed(2), mg.l - 8, P.y(v));
+                }
+                ctx.save(); ctx.translate(16, mg.t + H / 2); ctx.rotate(-Math.PI / 2); ctx.font = '14px Segoe UI';
+                ctx.textAlign = 'center'; ctx.fillText(ylab, 0, 0); ctx.restore();
+            };
+            P.line = (xs, ys, col, lw, dash) => {
+                ctx.strokeStyle = col; ctx.lineWidth = lw || 2; ctx.setLineDash(dash || []); ctx.beginPath();
+                let started = false;
+                for (let i = 0; i < xs.length; i++) { const X = P.x(xs[i]), Y = P.y(ys[i]); if (!started) { ctx.moveTo(X, Y); started = true; } else ctx.lineTo(X, Y); }
+                ctx.stroke(); ctx.setLineDash([]);
+            };
+            P.band = (xs, lo, hi, col) => {
+                ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(P.x(xs[0]), P.y(lo[0]));
+                for (let i = 1; i < xs.length; i++) ctx.lineTo(P.x(xs[i]), P.y(lo[i]));
+                for (let i = xs.length - 1; i >= 0; i--) ctx.lineTo(P.x(xs[i]), P.y(hi[i]));
+                ctx.closePath(); ctx.fill();
+            };
+            P.hline = (v, col, dash) => P.line([xr[0], xr[1]], [v, v], col, 1, dash || [4, 4]);
+            P.data = (tMax, alpha) => {
+                ctx.globalAlpha = alpha || 1;
+                for (let i = 0; i < TQ.length; i++) {
+                    if (TQ[i] > tMax) continue;
+                    const X = P.x(TQ[i]);
+                    ctx.strokeStyle = COL.grey; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(X, P.y(PH[i] - 2)); ctx.lineTo(X, P.y(PH[i] + 2)); ctx.stroke();
+                    ctx.fillStyle = COL.ink; ctx.beginPath(); ctx.arc(X, P.y(PH[i]), 3.5, 0, 2 * Math.PI); ctx.fill();
+                }
+                ctx.globalAlpha = 1;
+            };
+            P.text = (s, x, y, col, align, size) => {
+                ctx.fillStyle = col || COL.ink; ctx.font = (size || 13) + 'px Segoe UI'; ctx.textAlign = align || 'left'; ctx.textBaseline = 'middle';
+                ctx.fillText(s, x, y);
+            };
+            P.legend = (items, x, y) => {   // items: [col, label, kind]
+                const h = 20, w = 10 + Math.max(...items.map(it => { ctx.font = '13px Segoe UI'; return ctx.measureText(it[1]).width; })) + 40;
+                ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.strokeStyle = '#ccc'; ctx.lineWidth = 1;
+                ctx.fillRect(x, y, w, items.length * h + 8); ctx.strokeRect(x, y, w, items.length * h + 8);
+                items.forEach((it, i) => {
+                    const yy = y + 14 + i * h;
+                    if (it[2] === 'dot') { ctx.fillStyle = it[0]; ctx.beginPath(); ctx.arc(x + 18, yy, 4, 0, 2 * Math.PI); ctx.fill(); }
+                    else if (it[2] === 'box') { ctx.fillStyle = it[0]; ctx.fillRect(x + 8, yy - 6, 20, 12); }
+                    else { ctx.strokeStyle = it[0]; ctx.lineWidth = 2.5; ctx.setLineDash(it[2] === 'dash' ? [5, 4] : []); ctx.beginPath(); ctx.moveTo(x + 8, yy); ctx.lineTo(x + 28, yy); ctx.stroke(); ctx.setLineDash([]); }
+                    P.text(it[1], x + 36, yy, COL.ink);
+                });
+            };
+            return P;
+        }
+        function fmt(x, n) { return x.toFixed(n === undefined ? 1 : n); }
+        const P = makePlot('canvas', 980, 420, [1950, 2075], [20, 60], 'year', 'reservoir pressure [bar]');
+        const PRESETS = [[0, COL.c1, 'stop'], [325, COL.c2, 'half'], [650, COL.c3, 'same'], [1300, COL.c4, 'double']];
+        const presetRuns = PRESETS.map(([qf]) => solveLPM(BEST, T_FORECAST, qf));
+        const hist = solveLPM(BEST, 2012, null);
+
+        function draw() {
+            const qf = +document.getElementById('qSlider').value;
+            document.getElementById('qVal').textContent = qf + ' kg/s';
+            const run = solveLPM(BEST, T_FORECAST, qf);
+            const pEnd = run.P[run.P.length - 1], pSS = P0 - BEST[0] * qf / BEST[1];
+            let pMin = Infinity, tMin = null;
+            for (let i = 0; i < run.t.length; i++) if (run.t[i] >= 2012 && run.P[i] < pMin) { pMin = run.P[i]; tMin = run.t[i]; }
+
+            P.clear(); P.clip();
+            P.hline(P_LIMIT, COL.grey);
+            P.data(2012);
+            P.line(hist.t, hist.P, COL.ink, 1.5);
+            if (document.getElementById('allCheck').checked) {
+                PRESETS.forEach((pr, j) => {
+                    const r = presetRuns[j], i0 = r.t.findIndex(t => t >= 2012);
+                    P.line(r.t.slice(i0), r.P.slice(i0), pr[1], 1.2, [5, 4]);
+                });
+            }
+            const i0 = run.t.findIndex(t => t >= 2012);
+            P.line(run.t.slice(i0), run.P.slice(i0), '#000', 3);
+            if (document.getElementById('ssCheck').checked) P.line([2012, 2042], [pSS, pSS], COL.c2, 1.5, [2, 3]);
+            P.unclip();
+            P.axes(10, 5);
+            P.text('consent limit 30 bar (hypothetical)', P.x(1952), P.y(P_LIMIT) + 11, COL.grey, 'left', 12);
+            const items = [[COL.ink, 'pressure data (±2 bar)', 'dot'], [COL.ink, 'calibrated model'], ['#000', 'your scenario: ' + qf + ' kg/s']];
+            if (document.getElementById('allCheck').checked) PRESETS.forEach(pr => items.push([pr[1], pr[2] + ' (' + pr[0] + ' kg/s)', 'dash']));
+            P.legend(items, P.x(2044), P.mg.t + 8);
+
+            const ok = pMin > P_LIMIT;
+            document.getElementById('readout').innerHTML =
+                'Pressure in 2042: <strong>' + fmt(pEnd) + ' bar</strong> &nbsp;|&nbsp; lowest pressure 2012&ndash;2042: ' + fmt(pMin) +
+                ' bar (in ' + Math.round(tMin) + ') &nbsp;|&nbsp; steady state \\(P_0 - aq/b\\) = ' + fmt(pSS) + ' bar<br>' +
+                'Consent condition (above 30 bar to 2042): ' + (ok ? '<span class="ok">met</span>' : '<span class="bad">not met</span>');
+            if (window.MathJax && MathJax.typesetPromise) MathJax.typesetPromise([document.getElementById('readout')]);
+        }
+        document.getElementById('qSlider').addEventListener('input', draw);
+        document.getElementById('ssCheck').addEventListener('change', draw);
+        document.getElementById('allCheck').addEventListener('change', draw);
+        document.querySelectorAll('button[data-q]').forEach(b => b.addEventListener('click', () => {
+            document.getElementById('qSlider').value = b.dataset.q; draw();
+        }));
+        draw();
+    </script>
+</body>
+</html>

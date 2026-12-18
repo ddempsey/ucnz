@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ENCN404 - Clustering</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 1100px; margin: 0 auto; padding: 20px; background: #f5f5f5; }
+        h1 { text-align: center; color: #333; }
+        .explainer { background: white; padding: 20px 30px; border-radius: 8px; margin-bottom: 20px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); line-height: 1.6; }
+        .explainer p { margin: 1em 0; }
+        .widget-container { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        .controls { display: flex; gap: 12px; margin-bottom: 15px; flex-wrap: wrap; align-items: center; }
+        .control-group { display: flex; align-items: center; gap: 6px; }
+        .control-group label { font-weight: 500; font-size: 13px; }
+        .control-group input[type="range"] { width: 180px; }
+        .canvas-container { display: flex; justify-content: center; }
+        canvas { border: 1px solid #ddd; background: white; max-width: 100%; }
+        .questions { background: white; padding: 20px 30px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); line-height: 1.8; }
+        .questions p { margin: 0.8em 0; color: #555; }
+    </style>
+</head>
+<body>
+    <h1>K-Means Clustering</h1>
+
+    <div class="explainer">
+        <p>K-means clustering iterates between two steps: (1) assign data points to the nearest centroid, and (2) move each centroid to the mean of its assigned points. Use the slider to step through the algorithm.</p>
+    </div>
+
+    <div class="widget-container">
+        <div class="controls">
+            <div class="control-group">
+                <label>step:</label>
+                <input type="range" id="stepSlider" min="0" max="5" step="1" value="0">
+                <span id="stepVal">0</span>
+            </div>
+        </div>
+        <div class="canvas-container">
+            <canvas id="canvas" width="900" height="220"></canvas>
+        </div>
+    </div>
+
+    <div class="questions">
+        <p>In step 0, how should we guess initially at the centroids?</p>
+        <p>In step 1, how is cluster membership determined?</p>
+        <p>In step 2, how is the new centroid position calculated?</p>
+        <p>In step 3, how and why does cluster membership change?</p>
+        <p>When does the algorithm stop?</p>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const dpr = window.devicePixelRatio || 1;
+        const cssW = 900, cssH = 220;
+        canvas.width = cssW * dpr; canvas.height = cssH * dpr;
+        canvas.style.width = cssW + 'px'; canvas.style.height = cssH + 'px';
+        ctx.scale(dpr, dpr);
+
+        // Data from Python
+        const data = [[1,6],[3,4],[4,10],[3,10],[2,8]];
+        const initCentroids = [[-1,7],[6,7]];
+
+        // Pre-compute all iterations
+        function runKmeans() {
+            let centroids = initCentroids.map(c => [...c]);
+            const history = []; // each entry: { assignments, centroidsBeforeUpdate, centroidsAfterUpdate }
+            history.push({ centroids: centroids.map(c => [...c]), assignments: null });
+
+            for (let iter = 0; iter < 4; iter++) {
+                // Assign
+                const assignments = data.map(p => {
+                    const d0 = Math.hypot(p[0]-centroids[0][0], p[1]-centroids[0][1]);
+                    const d1 = Math.hypot(p[0]-centroids[1][0], p[1]-centroids[1][1]);
+                    return d0 <= d1 ? 0 : 1;
+                });
+                // Update
+                const newCentroids = [0,1].map(k => {
+                    const pts = data.filter((_, i) => assignments[i] === k);
+                    return [pts.reduce((s,p) => s+p[0], 0)/pts.length, pts.reduce((s,p) => s+p[1], 0)/pts.length];
+                });
+                history.push({ centroids: centroids.map(c => [...c]), assignments: [...assignments], newCentroids: newCentroids.map(c => [...c]) });
+                centroids = newCentroids.map(c => [...c]);
+            }
+            return history;
+        }
+        const history = runKmeans();
+
+        const panelW = 200, panelH = 180, gap = 25, startX = 30;
+        const xMin = -2, xMax = 7, yMin = 2, yMax = 11;
+        function tx(x, px) { return px + (x - xMin) / (xMax - xMin) * panelW; }
+        function ty(y, py) { return py + panelH - (y - yMin) / (yMax - yMin) * panelH; }
+
+        function draw() {
+            const step = parseInt(document.getElementById('stepSlider').value);
+            document.getElementById('stepVal').textContent = step;
+            ctx.clearRect(0, 0, cssW, cssH);
+
+            const colors = ['#e74c3c', '#27ae60'];
+            const titles = ['initialise', 'iteration 1', 'iteration 2', 'iteration 3'];
+
+            for (let panel = 0; panel < 4; panel++) {
+                const px = startX + panel * (panelW + gap);
+                const py = 25;
+
+                // Panel frame
+                ctx.strokeStyle = '#999'; ctx.lineWidth = 1;
+                ctx.strokeRect(px, py, panelW, panelH);
+
+                // Title
+                ctx.fillStyle = '#333'; ctx.font = '12px Segoe UI';
+                ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+                ctx.fillText(titles[panel], px + panelW/2, py - 18);
+
+                // Axes labels
+                ctx.font = '10px Segoe UI'; ctx.textBaseline = 'bottom';
+                ctx.fillText('x', px + panelW/2, py + panelH + 16);
+
+                if (panel === 0) {
+                    // Step 0: show raw data and initial centroids
+                    // Data points (blue squares)
+                    for (const p of data) {
+                        ctx.fillStyle = '#3498db';
+                        ctx.fillRect(tx(p[0], px) - 5, ty(p[1], py) - 5, 10, 10);
+                    }
+                    // Initial centroids (white circles with blue border)
+                    for (const c of initCentroids) {
+                        ctx.beginPath(); ctx.arc(tx(c[0], px), ty(c[1], py), 6, 0, 2*Math.PI);
+                        ctx.fillStyle = 'white'; ctx.fill();
+                        ctx.strokeStyle = '#3498db'; ctx.lineWidth = 1.5; ctx.stroke();
+                    }
+                    // Legend
+                    ctx.fillStyle = '#3498db';
+                    ctx.fillRect(px + 5, py + 5, 8, 8);
+                    ctx.fillStyle = '#333'; ctx.font = '10px Segoe UI'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+                    ctx.fillText('data', px + 17, py + 10);
+                    ctx.beginPath(); ctx.arc(px + 9, py + 22, 4, 0, 2*Math.PI);
+                    ctx.fillStyle = 'white'; ctx.fill(); ctx.strokeStyle = '#3498db'; ctx.lineWidth = 1; ctx.stroke();
+                    ctx.fillStyle = '#333'; ctx.fillText('centroid', px + 17, py + 22);
+
+                    if (step === 0) break;
+                } else {
+                    // Iterations 1-3
+                    const iterIdx = panel; // history index
+                    const h = history[iterIdx];
+
+                    // What to show depends on step
+                    // step 1 → panel 1 shows assignments only
+                    // step 2 → panel 1 shows assignments + arrow to new centroid
+                    // step 3 → panels 1 full, panel 2 assignments only
+                    // etc.
+
+                    const panelStep = (panel - 1) * 2 + 1; // step at which this panel's assignments appear
+                    const panelStep2 = panelStep + 1; // step at which this panel's centroid updates appear
+
+                    if (step < panelStep) break;
+
+                    const showArrow = step >= panelStep2;
+
+                    if (h.assignments) {
+                        // Draw colored data points
+                        for (let i = 0; i < data.length; i++) {
+                            ctx.fillStyle = colors[h.assignments[i]];
+                            ctx.fillRect(tx(data[i][0], px) - 5, ty(data[i][1], py) - 5, 10, 10);
+                        }
+                        // Draw old centroids
+                        for (let k = 0; k < 2; k++) {
+                            ctx.beginPath(); ctx.arc(tx(h.centroids[k][0], px), ty(h.centroids[k][1], py), 6, 0, 2*Math.PI);
+                            ctx.fillStyle = 'white'; ctx.fill();
+                            ctx.strokeStyle = colors[k]; ctx.lineWidth = 1.5; ctx.stroke();
+                        }
+                        // Arrow to new centroid
+                        if (showArrow && h.newCentroids) {
+                            for (let k = 0; k < 2; k++) {
+                                const x0 = tx(h.centroids[k][0], px), y0 = ty(h.centroids[k][1], py);
+                                const x1 = tx(h.newCentroids[k][0], px), y1 = ty(h.newCentroids[k][1], py);
+                                // New centroid marker
+                                ctx.beginPath(); ctx.arc(x1, y1, 6, 0, 2*Math.PI);
+                                ctx.fillStyle = 'white'; ctx.fill();
+                                ctx.strokeStyle = colors[k]; ctx.lineWidth = 1.5; ctx.stroke();
+                                // Arrow
+                                const dx = x1 - x0, dy = y1 - y0;
+                                const len = Math.hypot(dx, dy);
+                                if (len > 2) {
+                                    const ndx = dx/len, ndy = dy/len;
+                                    const ax = x0 + dx*0.85, ay = y0 + dy*0.85;
+                                    ctx.strokeStyle = colors[k]; ctx.lineWidth = 1.5;
+                                    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(ax, ay); ctx.stroke();
+                                    // Arrowhead
+                                    ctx.fillStyle = colors[k];
+                                    ctx.beginPath();
+                                    ctx.moveTo(ax + ndx*8, ay + ndy*8);
+                                    ctx.lineTo(ax - ndy*4, ay + ndx*4);
+                                    ctx.lineTo(ax + ndy*4, ay - ndx*4);
+                                    ctx.closePath(); ctx.fill();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        document.getElementById('stepSlider').addEventListener('input', draw);
+        draw();
+    </script>
+</body>
+</html>
